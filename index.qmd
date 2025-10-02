@@ -1,0 +1,332 @@
+---
+title: Unix Tools 104 -- \#1 curl, jq
+subtitle: 阿部寛のホームページで学ぶ<br>インターネット関連プロトコルとツールの初歩
+author: Shintaro Watanabe
+date: 2025-10-10
+lang: ja
+format:
+  clean-revealjs:
+    slide-number: c/t 
+#    embed-resources: true
+    css: styles.css
+revealjs-plugins:
+  - quarto-revealjs-budoux
+---
+
+## はじめに
+- インターネット関連プロトコルを理解する重要性が高まっている。
+  - 仮想化の普及で、インフラ屋だけでなくアプリ屋にも。
+
+![出典: [MDN Web Docs – HTTP Layers](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-layers.svg), CC-BY-SA 2.5](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-layers.svg){fig-align="center"}
+
+## この授業の目的
+- プロトコルを文書だけで理解するのは退屈。
+- Excelの手順書だけを頼りにツールを使うのは危うい。
+    - 「新しい」Unixツールの実践を通じ、プロトコルを理解する。
+
+![](venn.svg){fig-align="center"}
+
+## 日程と時間帯
+- 全4回で、計8つのツールを学習する。日程は次の通り。
+
+| 日付 | 時間 |ツール | 学習事項 |
+|------|------|-------|----------|
+| 2025-10-10 | 18:00 - 19:00 | curl, jq | HTTPとJSON |
+| 2025-11-07 | 18:00 - 19:00 | tcpdump, netcat | TCP/IP |
+| 2025-11-28 | 18:00 - 19:00 | nmap, hping | パケット操作 |
+| 2025-12-12 | 18:00 - 19:00 | openssl, mitmproxy | TLSと認証機構 | 
+
+- 前半30分間を授業、後半30分間を演習とする。
+- 自習可能な[演習教材](https://dfirr.github.io/2509_unixtools104ex/)を準備した。
+
+## 注意事項
+- 何事も、たった1時間で上達することは不可能。
+- 授業と演習とを自己研鑽のキッカケにしてください。
+
+> 聞かざるは之に聞くに若かず、之を聞くは之を見るに若かず、<br>
+> 之を見るは之を知るに若かず、之を知るは之を行うに若かず。<br>
+> 學は之を行うに至りて止む。
+
+— 『荀子』儒效篇第八
+
+# HTTPとcurl
+## HTTPリクエストとレスポンス
+私たちがブラウザーでWebサイトを見るとき、ブラウザー・サーバー間ではHTTPというプロトコルでデータ交換されている。
+```{mermaid}
+sequenceDiagram
+    participant User
+    participant Browser
+    participant WebServer
+
+    User->>+Browser: Enters URL (e.g., example.com)
+    Browser->>+WebServer: HTTP GET Request (for example.com)
+    WebServer-->>-Browser: HTTP Response (HTML, CSS, JS)
+    Browser-->>-User: Renders page and displays content
+```
+
+## HTTPメッセージの構造
+- 先頭行 ＋ ヘッダー ＋ 空行 ＋ 本体（ボディ）の構造。
+  - 先頭行とヘッダーをまとめてヘッダーと呼ぶことも多い。
+
+![出典: [MDN Web Docs – HTTP メッセージの構造](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Messages/http-message-anatomy.svg), CC-BY-SA 2.5](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Messages/http-message-anatomy.svg){fig-align="center"}
+
+
+## リクエスト
+![出典: [MDN Web Docs – HTTPリクエスト](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-request.svg), CC-BY-SA 2.5](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-request.svg){fig-align="center"}
+
+- 代表的なメソッドは`GET`と`POST`。
+- ヘッダーのうち`Host`のみ必須（HTTP/1.1）。
+
+## レスポンス
+![出典: [MDN Web Docs – HTTPレスポンス](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-response.svg), CC-BY-SA 2.5](https://developer.mozilla.org/ja/docs/Web/HTTP/Guides/Overview/http-response.svg){fig-align="center"}
+
+- 200: 成功、301/302: 恒久/一時的リダイレクト
+- 400: リクエスト不備、401: 未認証、403: 未認可、404: 見つからない
+- 500: 内部サーバーエラー （4xxはクライアント起因のエラー）
+
+
+## リクエストとレスポンスとを見る
+``` {.bash code-line-numbers="false"}
+curl -v 'http://abehiroshi.la.coocan.jp/'
+```
+``` {.bash code-line-numbers="false"}
+* Connected to abehiroshi.la.coocan.jp (222.158.205.72) port 80
+> GET / HTTP/1.1
+> Host: abehiroshi.la.coocan.jp
+> User-Agent: curl/8.5.0
+> Accept: */*
+>
+< HTTP/1.1 200 OK
+< Date: Sat, 20 Sep 2025 06:58:54 GMT
+< Content-Type: text/html
+< Content-Length: 538
+< Connection: keep-alive
+< Last-Modified: Wed, 09 Jul 2025 05:12:05 GMT
+< ETag: "21a-639781e351da7"
+< Accept-Ranges: bytes
+< Server: Apache
+<
+<html>
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=Shift_JIS">
+<meta name="GENERATOR" content="JustSystems Homepage Builder Version 20.0.6.0 for Windows">
+<meta http-equiv="Content-Style-Type" content="text/css">
+<title>̃z[y[W</title>
+</head>
+<frameset cols=18,82>
+  <frame src="menu.htm" marginheight="0" marginwidth="0" scrolling="auto" name="left">
+  <frame src="top.htm" marginheight="0" marginwidth="0" scrolling="auto" name="right">
+  <noframes>
+  <body></body>
+  </noframes>
+</frameset>
+* Connection #0 to host abehiroshi.la.coocan.jp left intact
+</html>
+```
+- ``-v``オプションで、ヘッダーを含めて表示される。
+
+## リクエストパラメーター
+### GETで渡す
+``` {.bash code-line-numbers="false"}
+curl -s 'https://www.google.com/search' --url-query 'q=JCOM'   
+```
+``` {.html}
+GET /search?q=JCOM HTTP/1.1
+Host: www.google.com
+User-Agent: curl/8.5.0
+Accept: */*
+```
+### POSTで渡す {#add-margintop}
+``` {.bash code-line-numbers="false"}
+curl -v --json '{"name":"alice","age":20}' 'https://httpbin.org/post'
+```
+``` {.html}
+POST /posts HTTP/1.1
+Host: jsonplaceholder.typicode.com
+User-Agent: curl/8.5.0
+Content-Type: application/json
+Accept: application/json
+Content-Length: 25
+
+{"name":"alice","age":20}
+```
+
+## curlの定番オプション（1/2）
+| 説明                   | コマンド例                                          |
+|------------------------|-----------------------------------------------------|
+| 基本的なHTTPリクエスト | `curl 'https://example.com'`                          | 
+| 詳細内容を確認         | `curl -v 'https://example.com'`  （`-vv`, `-vvv`, `-vvvv`） |
+| メッセージを抑制       | `curl -s 'https://example.com'`                       |
+| エラーを表示           | `curl -S 'https://example.com'`                       |
+| 400, 500番台をエラー化 | `curl -f 'https://example.com'`                       |
+| リダイレクトを自動追従 | `curl -L 'https://example.com'`  （`-sSfL`と一括指定）|
+| ファイルに保存         | `curl -o myfile.zip 'https://example.com/file.zip'`   |
+
+- `-f`オプションをつけると、エラー時の終了コードも変更される。
+    
+    ``` bash {code-line-numbers="false"}
+    $ curl -sSfL 'http://www.10days.org/'
+    curl: (22) The requested URL returned error: 403
+    $ echo $?
+    22
+    ```
+
+## curlの定番オプション（2/2）
+### リクエストを加工する
+| 説明                   | コマンド例                                          |
+|------------------------|-----------------------------------------------------|
+| GET（クエリ送信）      | `curl --url-query 'q=JCOM' 'https://example.com/search'`  |
+| POST（フォーム送信）   | `curl -d 'user=ken&pass=123' 'https://example.com/login'`  |
+| POST（JSON送信）       | `curl --json '{"id":1}' 'https://api.example.com/user'` |
+| User-Agentを指定       | `curl -A 'MyApp/1.0' 'https://example.com'`            |
+| Cookieを送信           | `curl -b 'sessionid=abc123' 'https://example.com/profile'` |
+| 任意のヘッダーを追加   | `curl -H 'X-API-Key: 12345' 'https://api.example.com/data'` |
+| リファラーを指定       | `curl -e 'https://prev.example.com' 'https://example.com'` |
+| メソッドを指定         | `curl -X GET 'https://example.com'`    |
+| プロキシを指定         | `curl --proxy 'http://proxy.example.com:8080' 'https://example.com'` |
+| TLS証明書を検証せず    | `curl -k 'https://self-signed.example.com'`              |
+
+# JSONとjq
+## JSON（JavaScript Object Notation）
+Web APIにおけるデータ交換フォーマットの事実上の標準（RFC 8259）。
+
+### サンプル
+``` json
+{
+  "user": "alice",
+  "age": 30,
+  "active": true,
+  "nickname": null,
+  "skills": ["Python", "jq", "R"]
+}
+```
+- JSONはオブジェクト（``{}``）と配列（``[]``）とから構成される。
+- 入れ子を作ることが可能。
+- 文字列型の値は二重引用符でくくる。
+- 配列と違いオブジェクトには**順序がない！**
+
+## JSONデータの整形
+Google Public DNSの結果を、見やすく表示したい。
+``` bash {code-line-numbers="false"}
+curl -s 'https://dns.google/resolve' \
+     --url-query name=www.jcom.co.jp --url-query type=A
+```
+```
+{"Status":0,"TC":false,"RD":true,"RA":true,"AD":false,"CD":false,"Question":[{"name":"www.jcom.co.jp.","type":1}],"Answer":[{"name":"www.jcom.co.jp.","type":5,"TTL":3582,"data":"www.jcom.co.jp.cdn.cloudflare.net."},{"name":"www.jcom.co.jp.cdn.cloudflare.net.","type":1,"TTL":300,"data":"104.16.175.236"},{"name":"www.jcom.co.jp.cdn.cloudflare.net.","type":1,"TTL":300,"data":"104.16.174.236"}],"Comment":"Response from 2803:f800:52:1:e69e:46f0:ac40:28fd."}
+```
+
+1. [CyberChef](https://gchq.github.io/CyberChef/)（https://gchq.github.io/CyberChef/）を使う。
+    - Recipeとして「JSON Beautify」を加える。
+2. jqコマンドを使う。
+    - ``jq``はJSON専用の``awk``に相当。
+
+## jqの実行結果
+``` bash {code-line-numbers="false"}
+curl -s 'https://dns.google/resolve?name=www.jcom.co.jp&type=A' | jq
+```
+``` json
+{
+  "Status": 0,
+  "TC": false,
+  "RD": true,
+  "RA": true,
+  "AD": false,
+  "CD": false,
+  "Question": [
+    {
+      "name": "www.jcom.co.jp.",
+      "type": 1
+    }
+  ],
+  "Answer": [
+    {
+      "name": "www.jcom.co.jp.",
+      "type": 5,
+      "TTL": 1312,
+      "data": "www.jcom.co.jp.cdn.cloudflare.net."
+    },
+    {
+      "name": "www.jcom.co.jp.cdn.cloudflare.net.",
+      "type": 1,
+      "TTL": 300,
+      "data": "104.16.175.236"
+    },
+    {
+      "name": "www.jcom.co.jp.cdn.cloudflare.net.",
+      "type": 1,
+      "TTL": 300,
+      "data": "104.16.174.236"
+    }
+  ],
+  "Comment": "Response from 2a06:98c1:56:1:ca7d:4c29:6ca2:c6fb."
+}
+```
+- カラー化だけがjqの能ではない。
+
+## jqによるJSONデータの加工
+### Answerセクションだけ抽出したい
+``` bash {code-line-numbers="false"}
+curl -s 'https://dns.google/resolve?name=www.jcom.co.jp&type=A' | jq '.Answer[]'
+```
+``` json
+{
+  "name": "www.jcom.co.jp.",
+  "type": 5,
+  "TTL": 1535,
+  "data": "www.jcom.co.jp.cdn.cloudflare.net."
+}
+{
+  "name": "www.jcom.co.jp.cdn.cloudflare.net.",
+  "type": 1,
+（以下略）
+```
+- ``.``でパス区切り。最上位（ルート）は``.``。
+- ``.キー名``で、対応する値を抜き出す。
+- ``[]``で、配列の要素を抜き出す。
+
+## jqによるフィルター
+### Answerセクションのdataだけ抽出したい
+``` bash {code-line-numbers="false"}
+curl -s 'https://dns.google/resolve?name=www.jcom.co.jp&type=A' |
+jq '.Answer[] | .data'
+```
+```
+"www.jcom.co.jp.cdn.cloudflare.net."
+"104.16.175.236"
+"104.16.174.236"
+```
+- パイプ（``|``）で掘り下げていける。
+- 自明なパイプは省略可能（``.Answer[].data``とも書ける）。
+
+### IPアドレス（Aレコード）だけ抽出したい
+``` bash {code-line-numbers="false"}
+curl -s 'https://dns.google/resolve?name=www.jcom.co.jp&type=A' | 
+jq '.Answer[] | select(.type == 1) | .data'
+```
+```
+"104.16.175.236"
+"104.16.174.236"
+```
+- ``select()``メソッドによる絞り込みが可能。
+
+## 複数のデータがあるケース
+通常のJSONでは、文書を最後まで読まなければパースできない。
+``` json
+{
+  "users": [
+    { "id": 1, "name": "Alice" },
+    { "id": 2, "name": "Bob" },
+    { "id": 3, "name": "Charlie" }
+  ]
+}
+```
+
+ログでは一般に、1行1レコードのJSONL（JSON Lines）が採用される。
+
+``` jsonl
+{ "id": 1, "name": "Alice" }
+{ "id": 2, "name": "Bob" }
+{ "id": 3, "name": "Charlie" }
+```
+
+- 1行ずつパース可。NDJSON（Newline Delimited JSON）とも呼ばれる。
